@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZING
+  AUTHORIZED
+  CAPTURING
+  CAPTURED
+  FAILED
+}
+
+enum LedgerEntryType {
+  DEBIT
+  CREDIT
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERING
+  DELIVERED
+  FAILED
+  DEAD_LETTERED
+}
+
+model Merchant {
+  id               String            @id @default(uuid()) @db.Uuid
+  name             String
+  apiKeyHash       String            @unique
+  createdAt        DateTime          @default(now())
+  payments         Payment[]
+  webhookEndpoints WebhookEndpoint[]
+}
+
+model Payment {
+  id             String             @id @default(uuid()) @db.Uuid
+  merchantId     String             @db.Uuid
+  idempotencyKey String             @db.VarChar(255)
+  amount         Int
+  currency       String             @db.Char(3)
+  description    String             @db.VarChar(255)
+  status         PaymentStatus      
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  merchant       Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  ledgerEntries  LedgerEntry[]
+  webhookDeliveries WebhookDelivery[]
+
+  @@unique([merchantId, idempotencyKey])
+  @@index([merchantId, createdAt])
+}
+
+model LedgerEntry {
+  id        String          @id @default(uuid()) @db.Uuid
+  paymentId String          @db.Uuid
+  type      LedgerEntryType
+  amount    Int
+  account   String          @db.VarChar(100)
+  createdAt DateTime        @default(now())
+  payment   Payment         @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, createdAt])
+}
+
+model WebhookEndpoint {
+  id        String            @id @default(uuid()) @db.Uuid
+  merchantId String           @db.Uuid
+  url       String            @db.VarChar(255)
+  secret    String            @db.VarChar(255)
+  enabled   Boolean           
+  createdAt DateTime          @default(now())
+  merchant  Merchant          @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  deliveries WebhookDelivery[]
+}
+
+model WebhookDelivery {
+  id             String                @id @default(uuid()) @db.Uuid
+  endpointId     String                @db.Uuid
+  paymentId      String?               @db.Uuid
+  event          String                @db.VarChar(100)
+  status         WebhookDeliveryStatus 
+  attempts       Int                   
+  responseStatus Int?
+  nextAttemptAt  DateTime?            
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Restrict)
+  payment        Payment?              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([status, nextAttemptAt])
+  @@index([paymentId, createdAt])
+}
