@@ -1,0 +1,55 @@
+@baseUrl = http://localhost:3000
+@apiKey = local-dev-api-key-change-me
+@idempotencyKey = pedido-local-001
+
+### Criar cobranca
+# @name createCharge
+POST {{baseUrl}}/v1/charges
+Authorization: Bearer {{apiKey}}
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{
+  "amount": 1500,
+  "currency": "BRL",
+  "description": "Pedido local"
+}
+
+### Repetir a mesma requisição (retorna a cobrança existente)
+POST {{baseUrl}}/v1/charges
+Authorization: Bearer {{apiKey}}
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{
+  "amount": 1501,
+  "currency": "BRL",
+  "description": "Pedido local"
+}
+
+### Reutilizar a chave com corpo diferente (409 IDEMPOTENCY_CONFLICT)
+POST {{baseUrl}}/v1/charges
+Authorization: Bearer {{apiKey}}
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{
+  "amount": 2000,
+  "currency": "BRL",
+  "description": "Corpo diferente"
+}
+
+### Consultar a cobrança criada acima
+GET {{baseUrl}}/v1/charges/{{createCharge.response.body.$.id}}
+Authorization: Bearer {{apiKey}}
+
+### Sem Idempotency-Key (400)
+POST {{baseUrl}}/v1/charges
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{
+  "amount": 1500,
+  "currency": "BRL",
+  "description": "Pedido sem chave"
+}
